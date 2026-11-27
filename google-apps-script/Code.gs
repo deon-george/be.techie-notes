@@ -5,6 +5,7 @@
  * Only deploy if the materials are permitted to be listed publicly.
  */
 const ROOT_FOLDER_ID = '1wls3_9Y_tgoV9Twq8bsiIo3wkrxkcoQ6';
+const GATE_FOLDER_ID = '1G1SsIoRpA3C1Z4hc7auk78OlvImJtkT1';
 const MAX_SCAN_DEPTH = 5;
 const MAX_SCAN_FOLDERS = 600;
 
@@ -17,7 +18,7 @@ function doGet(e) {
   try {
     var action = String((e.parameter || {}).action || 'semesters');
     if (action === 'semesters') response = { semesters: findSemesterFolders_() };
-    else if (action === 'list') response = { items: listFolder_(String(e.parameter.folderId || ''), e.parameter.path) };
+    else if (action === 'list') response = { items: listFolder_(String(e.parameter.folderId || ''), e.parameter.path, e.parameter.rootId) };
     else response = { error: 'Unknown action.' };
   } catch (err) {
     response = { error: String(err && err.message ? err.message : err) };
@@ -63,10 +64,12 @@ function semesterKey_(name) {
   return match ? 'S' + match[1] : null;
 }
 
-function listFolder_(folderId, path) {
+function listFolder_(folderId, path, rootId) {
   if (!/^[a-zA-Z0-9_-]{10,}$/.test(folderId)) throw new Error('Invalid folder ID.');
-  var folder = path ? folderAtPath_(folderId, path) : DriveApp.getFolderById(folderId);
-  if (!path && !withinRoot_(folder)) throw new Error('This folder is outside the configured Drive root.');
+  rootId = rootId || ROOT_FOLDER_ID;
+  if (rootId !== ROOT_FOLDER_ID && rootId !== GATE_FOLDER_ID) throw new Error('Unknown Drive root.');
+  var folder = path ? folderAtPath_(rootId, folderId, path) : DriveApp.getFolderById(folderId);
+  if (!path && !withinRoot_(folder, rootId)) throw new Error('This folder is outside the configured Drive root.');
   var items = [];
   var folders = folder.getFolders();
   while (folders.hasNext()) {
@@ -93,9 +96,9 @@ function listFolder_(folderId, path) {
   return items;
 }
 
-// Restrict public read-only API to a single configured tree.
-function withinRoot_(folder) {
-  if (folder.getId() === ROOT_FOLDER_ID) return true;
+// Restrict direct listings to the selected configured tree.
+function withinRoot_(folder, rootId) {
+  if (folder.getId() === rootId) return true;
   var candidates = [folder];
   for (var depth = 0; depth < 30 && candidates.length; depth++) {
     var parentsToCheck = [];
@@ -103,7 +106,7 @@ function withinRoot_(folder) {
       var parents = candidates[i].getParents();
       while (parents.hasNext()) {
         var parent = parents.next();
-        if (parent.getId() === ROOT_FOLDER_ID) return true;
+        if (parent.getId() === rootId) return true;
         parentsToCheck.push(parent);
       }
     }
@@ -113,10 +116,10 @@ function withinRoot_(folder) {
 }
 
 // Verify each selected child from the root using the same listings visitors browse.
-function folderAtPath_(folderId, path) {
+function folderAtPath_(rootId, folderId, path) {
   var ids = String(path).split('/');
   if (ids.length > 30 || ids[ids.length - 1] !== folderId) throw new Error('Invalid folder path.');
-  var folder = DriveApp.getFolderById(ROOT_FOLDER_ID);
+  var folder = DriveApp.getFolderById(rootId);
   for (var i = 0; i < ids.length; i++) {
     var children = folder.getFolders();
     var found = null;

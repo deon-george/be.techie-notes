@@ -24,10 +24,38 @@
 .semester-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
 }
+.semester-section.gate-section { padding-top: 0; }
+.gate-section .semester-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr));
+}
+.card-top .card-arrow:only-child { margin-left: auto; }
 .typed-heading { grid-template-columns: minmax(0, 1fr); }
 .explorer-title > div, .notice > div, .search-wrap, .search-wrap input { min-width: 0; }
 .explorer-title h1, .notice p { overflow-wrap: anywhere; }
 .breadcrumbs > * { flex-shrink: 0; }
+
+.install-prompt {
+  position: fixed;
+  z-index: 12;
+  inset: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  max-width: 360px;
+  margin-left: auto;
+  padding: 16px;
+  border: 1px solid #373739;
+  border-radius: 12px;
+  background: #19191b;
+  box-shadow: 0 8px 32px #0008;
+}
+.install-prompt-header { display: flex; align-items: center; gap: 10px; }
+.install-prompt-header svg { flex-shrink: 0; color: #ff8136; }
+.install-prompt h2 { margin: 0; font-size: 16px; }
+.install-prompt p { margin: 10px 0 0; color: #bbb; font-size: 13px; line-height: 1.5; }
+.install-prompt-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.install-prompt-actions button { min-height: 44px; height: auto; padding: 8px 14px; }
+.install-prompt-actions .secondary-btn { background: transparent; }
+.install-prompt-actions .secondary-btn:hover { background: #222225; }
+.install-prompt-actions .primary-btn { border: 1px solid transparent; }
+.install-prompt-actions button:disabled { opacity: .65; cursor: wait; }
 
 @media (max-width: 960px) {
   .container { width: calc(100% - clamp(32px, 6vw, 64px)); }
