@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Github, Linkedin, ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, ChevronRight, CircleHelp, ExternalLink, File, FileText, Folder, GraduationCap, Layers3, Menu, RefreshCw, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { api, isConfigured } from './api';
 import InstallPrompt from './InstallPrompt';
@@ -21,7 +21,8 @@ const GATE_COLLECTION = {
   }
 };
 const normalizeName = name => name.toUpperCase().replace(/[^A-Z0-9]/g, '');
-const rootId = BTECH_DRIVE_URL.match(/folders\/([\w-]+)/)?.[1];
+const btechRootId = BTECH_DRIVE_URL.match(/folders\/([\w-]+)/)?.[1];
+const emptyItems = [];
 
 const formatBytes = bytes => {
   if (!Number.isFinite(+bytes) || +bytes <= 0) return '';
@@ -87,49 +88,61 @@ function CollectionCard({ collection, index, disabled, missing, onSelect }) {
   </button>;
 }
 
+function useDriveListing(folderId, rootId, path) {
+  const [refreshId, setRefreshId] = useState(0);
+  const [result, setResult] = useState(null);
+  const request = useMemo(() => folderId == null ? null : { folderId, rootId, path }, [folderId, rootId, path, refreshId]);
+
+  useEffect(() => {
+    if (!request) return;
+    let cancelled = false;
+    api('list', request).then(({ items }) => {
+      if (!cancelled) setResult({ request, items });
+    }).catch(error => {
+      if (!cancelled) setResult({ request, error: error.message });
+    });
+    return () => { cancelled = true; };
+  }, [request]);
+
+  const currentResult = result?.request === request ? result : null;
+  return {
+    items: currentResult?.items || emptyItems,
+    error: currentResult?.error || '',
+    loading: Boolean(request && !currentResult),
+    refresh: () => setRefreshId(id => id + 1)
+  };
+}
+
+function DriveRefresh({ label, loading, onClick, compact = false }) {
+  return <button type="button" className={compact ? 'refresh-button' : 'refresh-link'} onClick={onClick}
+    disabled={loading || !isConfigured} aria-busy={loading} aria-label={label} title={compact ? label : undefined}>
+    <RefreshCw size={compact ? 18 : 15} className={loading ? 'spin' : undefined} aria-hidden="true"/>
+    {!compact && label}
+  </button>;
+}
+
 function App() {
-  const [semesters, setSemesters] = useState({});
-  const [loadingHome, setLoadingHome] = useState(isConfigured);
-  const [homeError, setHomeError] = useState('');
   const [chosen, setChosen] = useState(null);
   const [trail, setTrail] = useState([]);
-  const [children, setChildren] = useState({});
-  const [loadingFolder, setLoadingFolder] = useState(false);
-  const [folderError, setFolderError] = useState('');
+  const [gateRequested, setGateRequested] = useState(false);
   const [search, setSearch] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [preview, setPreview] = useState(null);
-  const [refreshId, setRefreshId] = useState(0);
-
-  const loadHome = useCallback(async () => {
-    if (!isConfigured) return;
-    setLoadingHome(true); setHomeError('');
-    try {
-      const result = await api('list', { folderId: rootId });
-      setSemesters(Object.fromEntries(COLLECTIONS.map(group => [
-        group.key, result.items.filter(item => item.type === 'folder' &&
-          normalizeName(item.name) === normalizeName(group.folder))
-      ])));
-    } catch (err) { setHomeError(err.message); }
-    finally { setLoadingHome(false); }
-  }, []);
-  useEffect(() => { loadHome(); }, [loadHome, refreshId]);
 
   const collectionRoot = chosen?.root;
   const current = trail[trail.length-1];
-  useEffect(() => {
-    if (!current) return;
-    let cancelled = false;
-    setLoadingFolder(true); setFolderError('');
-    const path = trail.slice(collectionRoot ? 1 : 0).map(folder => folder.id).join('/');
-    api('list', { folderId: current.id, rootId: collectionRoot?.id, path }).then(result => {
-      if (!cancelled) setChildren(prev => ({...prev, [current.id]: result.items || []}));
-    }).catch(err => { if (!cancelled) setFolderError(err.message); })
-      .finally(() => { if (!cancelled) setLoadingFolder(false); });
-    return () => { cancelled = true; };
-  }, [collectionRoot, trail, refreshId]);
+  const atGateRoot = Boolean(collectionRoot && current?.id === collectionRoot.id);
+  const btech = useDriveListing(isConfigured ? btechRootId ?? '' : null);
+  const gate = useDriveListing(gateRequested || collectionRoot ? GATE_FOLDER_ID : null, GATE_FOLDER_ID);
+  const path = trail.slice(collectionRoot ? 1 : 0).map(folder => folder.id).join('/');
+  const folder = useDriveListing(atGateRoot ? null : current?.id, collectionRoot?.id, path);
+  const activeListing = current ? (atGateRoot ? gate : folder) : btech;
+  const semesters = useMemo(() => Object.fromEntries(COLLECTIONS.map(group => [
+    group.key, btech.items.filter(item => item.type === 'folder' &&
+      normalizeName(item.name) === normalizeName(group.folder))
+  ])), [btech.items]);
 
-  const refresh = () => { setChildren({}); setRefreshId(id => id+1); };
+  const refreshGate = () => { setGateRequested(true); gate.refresh(); };
   const goHome = () => { setChosen(null); setTrail([]); setSearch(''); setPreview(null); setMenuOpen(false); };
   const selectCollection = (collection) => {
     setChosen(collection); setSearch(''); setPreview(null);
@@ -140,7 +153,7 @@ function App() {
   const enterFolder = (folder) => { setTrail(prev => [...prev, folder]); setSearch(''); window.scrollTo({top:0,behavior:'smooth'}); };
   const back = () => { if (trail.length > 1) setTrail(x => x.slice(0,-1)); else if (chosen && (semesters[chosen.key] || []).length > 1) setTrail([]); else goHome(); setSearch(''); };
   const options = chosen ? (semesters[chosen.key] || []) : [];
-  const items = current ? (children[current.id] || []) : [];
+  const items = current ? activeListing.items : emptyItems;
   const filteredItems = useMemo(() => items.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase())), [items, search]);
   const folders = filteredItems.filter(item => item.type === 'folder');
   const files = filteredItems.filter(item => item.type === 'file');
@@ -173,17 +186,19 @@ function App() {
         <section id="semesters" className="semester-section"><div className="container">
           <div className="section-heading"><div><div className="section-overline">YOUR LEARNING PATH</div><h2>Choose your <em>course.</em></h2><p>Browse shared first-year notes or select your branch for semesters 3–8.</p></div><div className="section-badge"><Layers3 size={16}/> 3 COLLECTIONS</div></div>
           {!isConfigured && <div className="notice"><CircleHelp size={20}/><div><strong>Connect Google Drive to load your notes</strong><p>README.md explains how to deploy Apps Script and set <code>VITE_APPS_SCRIPT_URL</code> to connect your notes collection.</p></div></div>}
-          {homeError && <div className="notice error"><CircleHelp size={19}/><div><strong>Couldn't load Drive folders</strong><p>{homeError}</p></div><button className="plain-btn" onClick={refresh}>Retry</button></div>}
+          {btech.error && <div className="notice error"><CircleHelp size={19}/><div><strong>Couldn't load B.Tech Drive folders</strong><p>{btech.error}</p></div><button className="plain-btn" onClick={btech.refresh}>Retry</button></div>}
           <div className="semester-grid">{COLLECTIONS.map((collection, i) => <CollectionCard
             key={collection.key} collection={collection} index={`${String(i+1).padStart(2,'0')} / 03`}
-            onSelect={selectCollection} disabled={loadingHome || !!homeError}
-            missing={isConfigured && !homeError && !loadingHome && (semesters[collection.key] || []).length === 0}
+            onSelect={selectCollection} disabled={btech.loading || !!btech.error}
+            missing={isConfigured && !btech.error && !btech.loading && semesters[collection.key].length === 0}
           />)}</div>
-          <div className="section-footer"><span><Sparkles size={16}/> Find subject notes in each semester.</span><button className="refresh-link" onClick={refresh}><RefreshCw size={15} className={loadingHome ? 'spin' : ''}/> Refresh Drive</button></div>
+          <div className="section-footer"><span><Sparkles size={16}/> Find subject notes in each semester.</span><DriveRefresh label="Refresh B.Tech Drive" loading={btech.loading} onClick={btech.refresh}/></div>
         </div></section>
         <section className="semester-section gate-section" aria-labelledby="gate-heading"><div className="container">
           <div className="section-heading"><h2 id="gate-heading">GATE <em>Study Material</em></h2></div>
+          {gate.error && <div className="notice error"><CircleHelp size={19}/><div><strong>Couldn't load GATE Drive folders</strong><p>{gate.error}</p></div></div>}
           <div className="semester-grid"><CollectionCard collection={GATE_COLLECTION} onSelect={selectCollection}/></div>
+          <div className="section-footer"><DriveRefresh label="Refresh GATE Drive" loading={gate.loading} onClick={refreshGate}/></div>
         </div></section>
       </> : <section className="explorer-section container">
         <div className="breadcrumbs">
@@ -195,16 +210,15 @@ function App() {
         </div>
         <button className="back-link" onClick={back}><ArrowLeft size={17}/> Back</button>
         <div className="explorer-title"><div><div className="section-overline">{collectionRoot ? chosen.key : 'B.TECH / 2019 SCHEME'}</div><h1>{current ? current.name : chosen.name}<span className="period">.</span></h1><p>{current ? 'Browse folders and notes from Google Drive.' : 'Choose a course folder to see subjects and study materials.'}</p></div><span className="explorer-symbol">{current ? <Folder size={27}/> : <BookOpen size={27}/>}</span></div>
-        <div className="explorer-toolbar"><div className="search-wrap"><Search size={19}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={current ? 'Search in this folder…' : 'Search course folders…'} aria-label="Search folders or files"/>{search && <button onClick={()=>setSearch('')} aria-label="Clear search"><X size={16}/></button>}</div><button className="refresh-button" onClick={refresh} title="Refresh"><RefreshCw size={18}/></button></div>
-        {!current ? <div className="item-area"><div className="content-title"><h2>Available course folders</h2><span>{matches.length} folders</span></div>{matches.length ? <div className="folder-grid">{matches.map(folder=><button key={folder.id} className="folder-tile" onClick={()=>enterFolder(folder)}><div className="folder-tile-icon"><Folder size={23}/></div><div className="tile-details"><strong>{folder.name}</strong><small>{folder.path || 'Google Drive folder'}</small></div><ArrowRight className="tile-right" size={19}/></button>)}</div> : <Empty text="No matching course folders found. Refresh Drive or check the folder hierarchy."/>}</div>
-        : <div className="item-area">{folderError && <div className="notice error"><CircleHelp size={19}/><div><strong>Folder could not load</strong><p>{folderError === 'This folder is outside the configured Drive root.'
+        <div className="explorer-toolbar"><div className="search-wrap"><Search size={19}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={current ? 'Search in this folder…' : 'Search course folders…'} aria-label="Search folders or files"/>{search && <button onClick={()=>setSearch('')} aria-label="Clear search"><X size={16}/></button>}</div><DriveRefresh compact label={current ? 'Refresh this folder' : 'Refresh B.Tech Drive'} loading={activeListing.loading} onClick={activeListing.refresh}/></div>
+        {activeListing.loading ? <div className="loading-state"><RefreshCw size={21} className="spin"/> Loading Drive contents…</div>
+        : !current ? <div className="item-area"><div className="content-title"><h2>Available course folders</h2><span>{matches.length} folders</span></div>{matches.length ? <div className="folder-grid">{matches.map(folder=><button key={folder.id} className="folder-tile" onClick={()=>enterFolder(folder)}><div className="folder-tile-icon"><Folder size={23}/></div><div className="tile-details"><strong>{folder.name}</strong><small>{folder.path || 'Google Drive folder'}</small></div><ArrowRight className="tile-right" size={19}/></button>)}</div> : <Empty text={activeListing.error || 'No matching course folders found. Refresh Drive or check the folder hierarchy.'}/>}</div>
+        : <div className="item-area">{activeListing.error && <div className="notice error"><CircleHelp size={19}/><div><strong>Folder could not load</strong><p>{activeListing.error === 'This folder is outside the configured Drive root.'
             ? 'The notes service could not verify this folder’s location. Open it in Google Drive to view the notes you have access to.'
-            : folderError}</p>{current.url && <a href={current.url} target="_blank" rel="noreferrer">Open folder in Google Drive <ExternalLink size={14}/></a>}</div><button className="plain-btn" onClick={refresh}>Retry</button></div>}
-          {loadingFolder ? <div className="loading-state"><RefreshCw size={21} className="spin"/> Loading Drive contents…</div> : <>
+            : activeListing.error}</p>{current.url && <a href={current.url} target="_blank" rel="noreferrer">Open folder in Google Drive <ExternalLink size={14}/></a>}</div>{isConfigured && <button className="plain-btn" onClick={activeListing.refresh}>Retry</button>}</div>}
             {folders.length>0 && <><div className="content-title"><h2>Folders <span className="title-count">{folders.length}</span></h2>{!collectionRoot && <span>EXPLORE SUBJECTS</span>}</div><div className="folder-grid">{folders.map(folder=><button className="folder-tile" key={folder.id} onClick={()=>enterFolder(folder)}><div className="folder-tile-icon"><Folder size={23}/></div><div className="tile-details"><strong>{folder.name}</strong><small>Open folder</small></div><ArrowRight className="tile-right" size={19}/></button>)}</div></>}
             {files.length>0 && <><div className="content-title files-heading"><h2>Study materials <span className="title-count">{files.length}</span></h2><span>NOTES & RESOURCES</span></div><div className="files-list">{files.map(file=><div key={file.id} className="file-row"><span className="file-icon">{isPdf(file) ? <FileText size={21}/> : <File size={21}/>}</span><div className="file-info"><strong title={file.name}>{file.name}</strong><span>{isPdf(file) ? 'PDF document' : 'Study resource'}{file.size ? ` · ${formatBytes(file.size)}` : ''}</span></div><div className="file-actions">{isPdf(file) && <button onClick={()=>setPreview(file)}>Preview</button>}<a href={file.url} target="_blank" rel="noreferrer" title="Open in Drive"><ExternalLink size={18}/></a>{file.downloadUrl && <a href={file.downloadUrl} target="_blank" rel="noreferrer" title="Download"><ArrowDownToLine size={18}/></a>}</div></div>)}</div></>}
-            {!folderError && !folders.length && !files.length && <Empty text={search ? 'No matching items in this folder.' : 'This folder is empty, or you do not have permission to view its contents.'}/>}
-          </>}
+            {!activeListing.error && !folders.length && !files.length && <Empty text={search ? 'No matching items in this folder.' : 'This folder is empty, or you do not have permission to view its contents.'}/>}
         </div>}
       </section>}
     </main>
