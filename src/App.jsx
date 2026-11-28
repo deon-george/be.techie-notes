@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Github, Linkedin, ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, ChevronRight, CircleHelp, ExternalLink, File, FileText, Folder, GraduationCap, Layers3, Menu, RefreshCw, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Github, Linkedin, ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, CircleHelp, ExternalLink, File, FileText, Folder, GraduationCap, Layers3, Menu, RefreshCw, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { api, isConfigured } from './api';
 import InstallPrompt from './InstallPrompt';
 
-const BTECH_DRIVE_URL = import.meta.env.VITE_DRIVE_ROOT_URL || 'https://drive.google.com/drive/folders/1wls3_9Y_tgoV9Twq8bsiIo3wkrxkcoQ6';
+const BTECH_DRIVE_URL = 'https://drive.google.com/drive/folders/1wls3_9Y_tgoV9Twq8bsiIo3wkrxkcoQ6?usp=drive_link';
 const COLLECTIONS = [
   { key:'CS & CY', short:'S1–S2', name:'B.Tech CS, CY', info:'First year · Semesters 1, 2', folder:'CS&CY_FIRST_YR_NOTES' },
   { key:'CS', short:'CS', name:'B.Tech CS 2019 Scheme', info:'Computer Science · S3–S8', folder:'B.TECH_CS_2019_SCHEME' },
@@ -21,7 +21,7 @@ const GATE_COLLECTION = {
   }
 };
 const normalizeName = name => name.toUpperCase().replace(/[^A-Z0-9]/g, '');
-const btechRootId = BTECH_DRIVE_URL.match(/folders\/([\w-]+)/)?.[1];
+const btechRootId = (import.meta.env.VITE_DRIVE_ROOT_URL || BTECH_DRIVE_URL).match(/folders\/([\w-]+)/)?.[1];
 const emptyItems = [];
 
 const formatBytes = bytes => {
@@ -128,6 +128,17 @@ function App() {
   const [search, setSearch] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [preview, setPreview] = useState(null);
+  const driveDropdown = useRef(null);
+
+  useEffect(() => {
+    const dropdown = driveDropdown.current;
+    function closeOnOutsideClick(event) {
+      if (dropdown.open && !dropdown.contains(event.target)) dropdown.open = false;
+    }
+
+    document.addEventListener('click', closeOnOutsideClick, true);
+    return () => document.removeEventListener('click', closeOnOutsideClick, true);
+  }, []);
 
   const collectionRoot = chosen?.root;
   const current = trail[trail.length-1];
@@ -167,7 +178,13 @@ function App() {
       </button>
       <nav id="primary-navigation" className={menuOpen ? 'navlinks open' : 'navlinks'}>
         <button onClick={goHome} className={!chosen ? 'active' : ''}>Home</button>
-        <a href={GATE_DRIVE_URL} target="_blank" rel="noreferrer">Google Drive <ExternalLink size={13}/></a>
+        <details className="drive-links" ref={driveDropdown}>
+          <summary>Google Drive <ChevronDown size={14} aria-hidden="true"/></summary>
+          <div className="drive-link-options">
+            <a href={BTECH_DRIVE_URL} target="_blank" rel="noreferrer">B.Tech Notes <ExternalLink size={13} aria-hidden="true"/></a>
+            <a href={GATE_DRIVE_URL} target="_blank" rel="noreferrer">GATE Study Materials <ExternalLink size={13} aria-hidden="true"/></a>
+          </div>
+        </details>
         <span className="github-link">2019 Scheme <span className="tiny-orange">✦</span></span>
       </nav>
       <button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu" aria-expanded={menuOpen} aria-controls="primary-navigation">{menuOpen ? <X size={22}/> : <Menu size={22}/>}</button>
@@ -179,7 +196,7 @@ function App() {
           <div className="eyebrow"><span className="status-dot"/> YOUR STUDY SPACE, SIMPLIFIED <span className="eyebrow-line"/></div>
           <HeroHeadline/>
           <p className="hero-copy">Choose your course and semester to find notes for each subject.</p>
-          <div className="hero-actions"><a className="primary-btn" href="#semesters">Explore courses <ArrowRight size={17}/></a><a className="secondary-btn" href={GATE_DRIVE_URL} target="_blank" rel="noreferrer">View Drive <ExternalLink size={16}/></a></div>
+          <div className="hero-actions"><a className="primary-btn" href="#semesters">Explore courses <ArrowRight size={17}/></a></div>
           <div className="hero-meta"><span><GraduationCap size={16}/> B.Tech · 2019 Scheme</span><span className="meta-divider"/><span><ShieldCheck size={15}/> Computer Science & Cyber Security</span></div>
           <div className="hero-decoration" aria-hidden="true"><span>19</span><small>SCHEME</small></div>
         </section>
