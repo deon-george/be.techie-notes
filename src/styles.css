@@ -70,6 +70,34 @@
 .explorer-title h1, .notice p { overflow-wrap: anywhere; }
 .breadcrumbs > * { flex-shrink: 0; }
 
+.gate-pyq-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.gate-pyq-table th, .gate-pyq-table td {
+  border: 1px solid #2b2b2e;
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.gate-pyq-table thead { background: #18181a; }
+.gate-pyq-table thead th:first-child { width: 18%; }
+.gate-pyq-table thead th:nth-child(2) { width: 12%; }
+.gate-pyq-resource .files-list { container-type: inline-size; }
+.gate-pyq-resource .file-info strong, .gate-pyq-resource .file-info span { white-space: normal; }
+.gate-pyq-resource-heading { display: none; }
+.gate-pyq-unavailable { color: #929297; }
+.gate-pyq-table + .content-title { margin-top: 26px; }
+
+@container (max-width: 350px) {
+  .gate-pyq-resource .file-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; }
+  .gate-pyq-resource .file-actions { grid-column: 1 / -1; flex-wrap: wrap; }
+}
+
 .install-prompt {
   position: fixed;
   z-index: 12;
@@ -165,6 +193,29 @@
   .modal-dialog { width: 100%; height: 100%; height: 100dvh; min-width: 0; border-radius: 0; }
   .modal-dialog iframe { min-height: 0; }
   .modal-foot { flex-wrap: wrap; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 760px) {
+  .gate-pyq-table, .gate-pyq-table tbody { display: block; }
+  .gate-pyq-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .gate-pyq-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid #2b2b2e;
+    border-radius: 10px;
+  }
+  .gate-pyq-table tbody tr + tr { margin-top: 12px; }
+  .gate-pyq-table th, .gate-pyq-table td { padding: 0; border: 0; }
+  .gate-pyq-resource { grid-column: 1 / -1; min-width: 0; }
+  .gate-pyq-resource-heading { display: block; margin-bottom: 6px; color: #aaa; }
 }
 
 @media (max-width: 480px) {

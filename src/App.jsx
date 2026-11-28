@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Github, Linkedin, ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, CircleHelp, ExternalLink, File, FileText, Folder, GraduationCap, Layers3, Menu, RefreshCw, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Github, Linkedin, ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, CircleHelp, ExternalLink, FileText, Folder, GraduationCap, Layers3, Menu, RefreshCw, Search, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { api, isConfigured } from './api';
+import DriveFileRow from './DriveFileRow';
+import GatePyqTable, { filterGatePyqRows, groupGatePyqFiles } from './GatePyqTable';
 import InstallPrompt from './InstallPrompt';
 
 const BTECH_DRIVE_URL = 'https://drive.google.com/drive/folders/1wls3_9Y_tgoV9Twq8bsiIo3wkrxkcoQ6?usp=drive_link';
@@ -24,12 +26,6 @@ const normalizeName = name => name.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const btechRootId = (import.meta.env.VITE_DRIVE_ROOT_URL || BTECH_DRIVE_URL).match(/folders\/([\w-]+)/)?.[1];
 const emptyItems = [];
 
-const formatBytes = bytes => {
-  if (!Number.isFinite(+bytes) || +bytes <= 0) return '';
-  if (+bytes < 1024 * 1024) return `${Math.round(+bytes/1024)} KB`;
-  return `${(+bytes/(1024*1024)).toFixed(1)} MB`;
-};
-const isPdf = item => item.mimeType === 'application/pdf' || /\.pdf$/i.test(item.name || '');
 const captionDurationMs = 4000;
 const captions = [
   { lang: 'en', lines: ['Everything you need.', 'One place to learn.'] },
@@ -143,6 +139,7 @@ function App() {
   const collectionRoot = chosen?.root;
   const current = trail[trail.length-1];
   const atGateRoot = Boolean(collectionRoot && current?.id === collectionRoot.id);
+  const atGatePyq = Boolean(collectionRoot && trail.length === 2 && normalizeName(current.name) === 'GATEPYQ');
   const btech = useDriveListing(isConfigured ? btechRootId ?? '' : null);
   const gate = useDriveListing(gateRequested || collectionRoot ? GATE_FOLDER_ID : null, GATE_FOLDER_ID);
   const path = trail.slice(collectionRoot ? 1 : 0).map(folder => folder.id).join('/');
@@ -165,10 +162,14 @@ function App() {
   const back = () => { if (trail.length > 1) setTrail(x => x.slice(0,-1)); else if (chosen && (semesters[chosen.key] || []).length > 1) setTrail([]); else goHome(); setSearch(''); };
   const options = chosen ? (semesters[chosen.key] || []) : [];
   const items = current ? activeListing.items : emptyItems;
+  const gatePyq = useMemo(() => atGatePyq ? groupGatePyqFiles(items) : null, [atGatePyq, items]);
+  const pyqRows = gatePyq ? filterGatePyqRows(gatePyq.rows, search) : emptyItems;
   const filteredItems = useMemo(() => items.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase())), [items, search]);
   const folders = filteredItems.filter(item => item.type === 'folder');
-  const files = filteredItems.filter(item => item.type === 'file');
+  const files = filteredItems.filter(item => item.type === 'file' && !gatePyq?.fileIds.has(item.id));
   const matches = options.filter(item => `${item.name} ${item.path || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const searchLabel = atGatePyq ? 'Search GATE papers by year, set or institute' : 'Search folders or files';
+  const searchPlaceholder = atGatePyq ? 'Search by year, set or institute…' : current ? 'Search in this folder…' : 'Search course folders…';
 
   return <div className="site">
     <header className="topbar"><div className="container nav-inner">
@@ -226,16 +227,17 @@ function App() {
           </React.Fragment>)}
         </div>
         <button className="back-link" onClick={back}><ArrowLeft size={17}/> Back</button>
-        <div className="explorer-title"><div><div className="section-overline">{collectionRoot ? chosen.key : 'B.TECH / 2019 SCHEME'}</div><h1>{current ? current.name : chosen.name}<span className="period">.</span></h1><p>{current ? 'Browse folders and notes from Google Drive.' : 'Choose a course folder to see subjects and study materials.'}</p></div><span className="explorer-symbol">{current ? <Folder size={27}/> : <BookOpen size={27}/>}</span></div>
-        <div className="explorer-toolbar"><div className="search-wrap"><Search size={19}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={current ? 'Search in this folder…' : 'Search course folders…'} aria-label="Search folders or files"/>{search && <button onClick={()=>setSearch('')} aria-label="Clear search"><X size={16}/></button>}</div><DriveRefresh compact label={current ? 'Refresh this folder' : 'Refresh B.Tech Drive'} loading={activeListing.loading} onClick={activeListing.refresh}/></div>
+        <div className="explorer-title"><div><div className="section-overline">{collectionRoot ? chosen.key : 'B.TECH / 2019 SCHEME'}</div><h1>{current ? current.name : chosen.name}<span className="period">.</span></h1><p>{atGatePyq ? 'Browse GATE CS question papers and answer keys by year and set.' : current ? 'Browse folders and notes from Google Drive.' : 'Choose a course folder to see subjects and study materials.'}</p></div><span className="explorer-symbol">{current ? <Folder size={27}/> : <BookOpen size={27}/>}</span></div>
+        <div className="explorer-toolbar"><div className="search-wrap"><Search size={19}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={searchPlaceholder} aria-label={searchLabel}/>{search && <button onClick={()=>setSearch('')} aria-label="Clear search"><X size={16}/></button>}</div><DriveRefresh compact label={current ? 'Refresh this folder' : 'Refresh B.Tech Drive'} loading={activeListing.loading} onClick={activeListing.refresh}/></div>
         {activeListing.loading ? <div className="loading-state"><RefreshCw size={21} className="spin"/> Loading Drive contents…</div>
         : !current ? <div className="item-area"><div className="content-title"><h2>Available course folders</h2><span>{matches.length} folders</span></div>{matches.length ? <div className="folder-grid">{matches.map(folder=><button key={folder.id} className="folder-tile" onClick={()=>enterFolder(folder)}><div className="folder-tile-icon"><Folder size={23}/></div><div className="tile-details"><strong>{folder.name}</strong><small>{folder.path || 'Google Drive folder'}</small></div><ArrowRight className="tile-right" size={19}/></button>)}</div> : <Empty text={activeListing.error || 'No matching course folders found. Refresh Drive or check the folder hierarchy.'}/>}</div>
         : <div className="item-area">{activeListing.error && <div className="notice error"><CircleHelp size={19}/><div><strong>Folder could not load</strong><p>{activeListing.error === 'This folder is outside the configured Drive root.'
             ? 'The notes service could not verify this folder’s location. Open it in Google Drive to view the notes you have access to.'
             : activeListing.error}</p>{current.url && <a href={current.url} target="_blank" rel="noreferrer">Open folder in Google Drive <ExternalLink size={14}/></a>}</div>{isConfigured && <button className="plain-btn" onClick={activeListing.refresh}>Retry</button>}</div>}
+            {pyqRows.length > 0 && <GatePyqTable rows={pyqRows} onPreview={setPreview}/>}
             {folders.length>0 && <><div className="content-title"><h2>Folders <span className="title-count">{folders.length}</span></h2>{!collectionRoot && <span>EXPLORE SUBJECTS</span>}</div><div className="folder-grid">{folders.map(folder=><button className="folder-tile" key={folder.id} onClick={()=>enterFolder(folder)}><div className="folder-tile-icon"><Folder size={23}/></div><div className="tile-details"><strong>{folder.name}</strong><small>Open folder</small></div><ArrowRight className="tile-right" size={19}/></button>)}</div></>}
-            {files.length>0 && <><div className="content-title files-heading"><h2>Study materials <span className="title-count">{files.length}</span></h2><span>NOTES & RESOURCES</span></div><div className="files-list">{files.map(file=><div key={file.id} className="file-row"><span className="file-icon">{isPdf(file) ? <FileText size={21}/> : <File size={21}/>}</span><div className="file-info"><strong title={file.name}>{file.name}</strong><span>{isPdf(file) ? 'PDF document' : 'Study resource'}{file.size ? ` · ${formatBytes(file.size)}` : ''}</span></div><div className="file-actions">{isPdf(file) && <button onClick={()=>setPreview(file)}>Preview</button>}<a href={file.url} target="_blank" rel="noreferrer" title="Open in Drive"><ExternalLink size={18}/></a>{file.downloadUrl && <a href={file.downloadUrl} target="_blank" rel="noreferrer" title="Download"><ArrowDownToLine size={18}/></a>}</div></div>)}</div></>}
-            {!activeListing.error && !folders.length && !files.length && <Empty text={search ? 'No matching items in this folder.' : 'This folder is empty, or you do not have permission to view its contents.'}/>}
+            {files.length>0 && <><div className="content-title files-heading"><h2>Study materials <span className="title-count">{files.length}</span></h2><span>NOTES & RESOURCES</span></div><div className="files-list">{files.map(file => <DriveFileRow key={file.id} file={file} onPreview={setPreview}/>)}</div></>}
+            {!activeListing.error && !folders.length && !files.length && !pyqRows.length && <Empty text={search ? 'No matching items in this folder.' : 'This folder is empty, or you do not have permission to view its contents.'}/>}
         </div>}
       </section>}
     </main>
