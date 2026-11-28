@@ -1,3 +1,6 @@
+<a href="https://www.buymeacoffee.com/toborrm9" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/default-orange.png" alt="Buy Me A Coffee" height="41" width="174"></a>   
+
+
 # Be.Techie Notes — Google Drive-powered Study Portal
 
 Minimal, responsive React/Vite portal for **B.Tech 2019 Scheme**, Computer Science and Cyber Security, with S1 & S2 combined, plus S3–S8. **GATE Study Material** includes GATE CS notes, previous-year question papers, and answer keys.
